@@ -1,0 +1,155 @@
+# LoGoPlanner low-latency RGB-D client commands
+#
+# Keep Terminal 1 running after roslaunch.
+# Use /camera/color/* and /camera/depth/* topics on this machine.
+
+###############################################################################
+# 0. Create and prepare Python virtualenv
+###############################################################################
+
+cd ~/logoclient
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+###############################################################################
+# 1. Quick Python import check inside venv
+###############################################################################
+
+source .venv/bin/activate
+source /opt/ros/noetic/setup.bash
+source ~/catkin_ws/devel/setup.bash
+python3 -c "import yaml; import rospy; print('ok')"
+
+###############################################################################
+# 2. Terminal 1: start ROS master + Orbbec DaBai DCW camera driver
+###############################################################################
+
+source /opt/ros/noetic/setup.bash
+source ~/catkin_ws/devel/setup.bash
+export ROS_MASTER_URI=http://localhost:11311
+unset ROS_HOSTNAME
+unset ROS_IP
+roslaunch astra_camera dabai_dcw.launch
+
+###############################################################################
+# 3. Terminal 2: verify ROS topics and camera_info
+###############################################################################
+
+source /opt/ros/noetic/setup.bash
+source ~/catkin_ws/devel/setup.bash
+export ROS_MASTER_URI=http://localhost:11311
+unset ROS_HOSTNAME
+unset ROS_IP
+
+rostopic list | grep '^/camera/'
+rostopic hz /camera/color/image_raw
+rostopic hz /camera/depth/image_raw
+rostopic echo -n1 /camera/color/camera_info
+rostopic echo -n1 /camera/depth/camera_info
+
+###############################################################################
+# 4. Terminal 3: run the low-latency HTTP fast client
+###############################################################################
+
+cd ~/logoclient
+source .venv/bin/activate
+source /opt/ros/noetic/setup.bash
+source ~/catkin_ws/devel/setup.bash
+export ROS_MASTER_URI=http://localhost:11311
+unset ROS_HOSTNAME
+unset ROS_IP
+
+python3 -m client.main \
+  --transport http_fast \
+  --server-url http://10.224.36.118:19999 \
+  --goal-x 3.0 \
+  --goal-y 0.5 \
+  --rgb-topic /camera/color/image_raw \
+  --depth-topic /camera/depth/image_raw \
+  --rgb-info-topic /camera/color/camera_info \
+  --depth-info-topic /camera/depth/camera_info \
+  --rgb-width 320 \
+  --rgb-height 240 \
+  --depth-width 320 \
+  --depth-height 240 \
+  --jpeg-quality 60 \
+  --send-fps 5 \
+  --request-timeout 5 \
+  --show-stats \
+  --latest-json latest_result.json \
+  --save-json results
+
+###############################################################################
+# 4b. Terminal 3: run the client and save overlay video
+###############################################################################
+
+cd ~/logoclient
+source .venv/bin/activate
+source /opt/ros/noetic/setup.bash
+source ~/catkin_ws/devel/setup.bash
+export ROS_MASTER_URI=http://localhost:11311
+unset ROS_HOSTNAME
+unset ROS_IP
+
+python3 -m client.main \
+  --transport http_fast \
+  --server-url http://10.224.36.118:19999 \
+  --goal-x 3.0 \
+  --goal-y 0.5 \
+  --rgb-topic /camera/color/image_raw \
+  --depth-topic /camera/depth/image_raw \
+  --rgb-info-topic /camera/color/camera_info \
+  --depth-info-topic /camera/depth/camera_info \
+  --rgb-width 320 \
+  --rgb-height 240 \
+  --depth-width 320 \
+  --depth-height 240 \
+  --jpeg-quality 60 \
+  --send-fps 5 \
+  --show-stats \
+  --latest-json latest_result.json \
+  --save-json results \
+  --overlay-video overlays/run01.mp4
+
+###############################################################################
+# 5. Check output JSON
+###############################################################################
+
+cd ~/logoclient
+cat latest_result.json
+python3 -m json.tool latest_result.json | head -n 80
+ls -lh results
+
+###############################################################################
+# 6. Useful ROS checks
+###############################################################################
+
+rosnode list
+rostopic list
+rostopic echo -n1 /camera/color/camera_info
+rostopic echo -n1 /camera/depth/camera_info
+
+###############################################################################
+# 7. Optional: run ZMQ mode later
+###############################################################################
+
+cd ~/logoclient
+source .venv/bin/activate
+source /opt/ros/noetic/setup.bash
+source ~/catkin_ws/devel/setup.bash
+export ROS_MASTER_URI=http://localhost:11311
+unset ROS_HOSTNAME
+unset ROS_IP
+
+python3 -m client.main \
+  --transport zmq \
+  --goal-x 3.0 \
+  --goal-y 0.5 \
+  --rgb-topic /camera/color/image_raw \
+  --depth-topic /camera/depth/image_raw \
+  --rgb-info-topic /camera/color/camera_info \
+  --depth-info-topic /camera/depth/camera_info \
+  --zmq-send-endpoint tcp://10.224.36.118:5555 \
+  --zmq-recv-endpoint tcp://10.224.36.118:5556 \
+  --show-stats
